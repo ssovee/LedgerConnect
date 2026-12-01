@@ -1,0 +1,29 @@
+[package]
+name = "live-ledger-connector"
+version = "0.1.0"
+description = "Local TallyPrime connection and data viewer"
+authors = ["LiveKeeping"]
+edition = "2021"
+
+[lib]
+name = "live_ledger_connector_lib"
+crate-type = ["staticlib", "cdylib", "rlib"]
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+anyhow = "1"
+chrono = { version = "0.4", features = ["serde"] }
+mongodb = "3.3"
+dotenvy = "0.15"
+quick-xml = { version = "0.38", features = ["serialize"] }
+reqwest = { version = "0.12", default-features = false, features = ["rustls-tls"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+sha2 = "0.10"
+tauri = { version = "2", features = [] }
+
+[features]
+default = ["custom-protocol"]
+custom-protocol = ["tauri/custom-protocol"]
