@@ -9,9 +9,15 @@ export const apiClient = axios.create({
 });
 
 let businessToken: string | null = null;
+const businessAuthExpiredListeners = new Set<() => void>();
 
 export function setBusinessToken(token: string | null) {
   businessToken = token;
+}
+
+export function onBusinessAuthExpired(listener: () => void) {
+  businessAuthExpiredListeners.add(listener);
+  return () => { businessAuthExpiredListeners.delete(listener); };
 }
 
 export class ApiError extends Error {
@@ -30,7 +36,11 @@ apiClient.interceptors.response.use(
   (response) => response,
   (error: AxiosError<{ error?: string }>) => {
     const status = error.response?.status;
-    if (status === 401) setBusinessToken(null);
+    const requestAuthorization = error.config?.headers.get('Authorization');
+    if (status === 401 && businessToken && requestAuthorization === `Bearer ${businessToken}`) {
+      setBusinessToken(null);
+      businessAuthExpiredListeners.forEach((listener) => listener());
+    }
     const message = error.response?.data?.error || error.message || 'The API request failed.';
     return Promise.reject(new ApiError(message, status));
   },

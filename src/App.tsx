@@ -3,7 +3,7 @@ import { invoke, isTauri } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
 import AuthScreen from './AuthScreen';
 import ConnectedView from './ConnectedView';
-import { ApiError, setBusinessToken as setApiBusinessToken } from './api/client';
+import { ApiError, onBusinessAuthExpired, setBusinessToken as setApiBusinessToken } from './api/client';
 import { setupAuthenticator, verifyAuthenticator as verifyBusinessAuthenticator } from './api/auth';
 import type { AuthenticatorSetup } from './api/types';
 import type { AppPreferences, AuthStep, Connection, MongoMigrationResponse, Progress, Snapshot } from './types';
@@ -49,6 +49,26 @@ export default function App() {
   const desktopApp = isTauri();
 
   const settings = { host: '127.0.0.1', port: 9000, timeoutSeconds: 20 };
+
+  useEffect(() => onBusinessAuthExpired(() => {
+    setBusinessToken('');
+    setConnection(null);
+    setSelected('');
+    setSnapshot(null);
+    setActiveTab('');
+    setQuery('');
+    setBusy(false);
+    setProgress(null);
+    setAuthStep('idle');
+    setAuthSetup(null);
+    setAuthCode('');
+    setAuthCodeVisible(false);
+    setAuthenticatorAlreadySet(false);
+    busyRef.current = false;
+    autoSyncRef.current = false;
+    authJustVerifiedRef.current = false;
+    setError('Your session expired. Please sign in again.');
+  }), []);
 
   useEffect(() => {
     if (!desktopApp) { setPreferencesLoaded(true); return; }
