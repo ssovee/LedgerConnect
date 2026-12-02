@@ -25,6 +25,8 @@ Keep `.env` private. It is ignored by Git. `.env.example` intentionally contains
 
 The target database defaults to `LedgerConsole`.
 
+Set `VITE_API_BASE_URL` in `.env` to the LedgerConsole API origin. It defaults to `http://127.0.0.1:8080`. When connecting, LedgerConnect displays a QR code for a new account’s authenticator setup URI, then asks for the current six-digit code. Existing accounts go directly to code verification. Tally connects after successful verification. The business token remains in memory for the current app session and is not written to preferences.
+
 ## Run in development
 
 ```powershell
@@ -32,7 +34,7 @@ npm install
 npm run tauri:dev
 ```
 
-The app opens in its own desktop window. Enter a mobile number and select **Connect to Tally**. LedgerConnect contacts Tally locally at `127.0.0.1:9000`. The mobile number is only displayed and saved in local app preferences; it is not sent to Tally or MongoDB.
+The app opens in its own desktop window. Enter a mobile number in international format (for example `+14155552671`) and select **Connect to Tally**. Follow the authenticator setup or verification step; after verification, LedgerConnect contacts Tally locally at `127.0.0.1:9000`. The mobile number is sent to LedgerConsole for business authentication and saved in local app preferences; it is not sent to Tally or MongoDB.
 
 `npm run dev` opens a browser preview only. Use `npm run tauri:dev` to run the Rust Tally connector.
 
@@ -46,7 +48,7 @@ The NSIS installer is created under `src-tauri/target/release/bundle/nsis/`.
 
 ## Automatic company sync
 
-After a successful connection, LedgerConnect reconnects when it opens and restores the selected company and sync interval. It syncs the selected company on connection and selection, then repeats at the configured interval while the app is open and connected. Available intervals are 1, 5, 15, 30, 60, 120, and 180 minutes. **Disconnect** stops syncing and disables reconnect-on-launch.
+After authenticator verification and a successful connection, LedgerConnect restores the selected company and sync interval for the current app session. It syncs the selected company on connection and selection, then repeats at the configured interval while the app is open and connected. Sign in again after restarting the app; the business token is kept in memory only. Available intervals are 1, 5, 15, 30, 60, 120, and 180 minutes. **Disconnect** stops syncing and disables reconnect-on-launch.
 
 Each company is stored in its own MongoDB collection named from the company name. The collection contains the company information and supported data categories: groups, ledgers, stock groups, stock categories, stock items, units, godowns, cost categories, cost centres, voucher types, and vouchers. Each stored record includes `companyName`, `companyGuid`, `category`, and `lastUpdatedAt`. A `_sync_metadata` document in the company collection includes the last sync timestamp and record counts. The `company_data` and `sync_status` collections also hold per-company sync summaries.
 
