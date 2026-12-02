@@ -1,7 +1,7 @@
 [package]
 name = "live-ledger-connector"
 version = "0.1.0"
-description = "Local TallyPrime connection and data viewer"
+description = "TallyPrime connection and LedgerConsole sync client"
 authors = ["LiveKeeping"]
 edition = "2021"
 
@@ -15,13 +15,11 @@ tauri-build = { version = "2", features = [] }
 [dependencies]
 anyhow = "1"
 chrono = { version = "0.4", features = ["serde"] }
-mongodb = "3.3"
-dotenvy = "0.15"
+keyring = { version = "3", default-features = false, features = ["windows-native"] }
 quick-xml = { version = "0.38", features = ["serialize"] }
 reqwest = { version = "0.12", default-features = false, features = ["rustls-tls"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
-sha2 = "0.10"
 tauri = { version = "2", features = [] }
 
 [features]

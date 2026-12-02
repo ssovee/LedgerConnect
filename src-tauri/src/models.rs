@@ -35,28 +35,6 @@ pub struct AppPreferences {
     pub mobile_number: Option<String>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct MongoConnectionResult { pub connected: bool, pub database_name: String, pub message: String }
-
-#[derive(Debug, Clone, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct MongoMigrationSummary {
-    pub database_name: String,
-    pub company_name: String,
-    pub collections_written: u32,
-    pub records_inserted: u64,
-    pub records_updated: u64,
-    pub records_skipped: u64,
-    pub last_updated_at: String,
-    pub warnings: Vec<String>,
-    pub completed_at: String,
-}
-
-#[derive(Debug, Clone, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct MongoMigrationResponse { pub snapshot: TallySnapshot, pub summary: MongoMigrationSummary }
-
 impl Default for AppPreferences {
     fn default() -> Self { Self { auto_connect: true, sync_interval_minutes: 15, selected_company_guid: None, mobile_number: None } }
 }

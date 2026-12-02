@@ -5,4 +5,3 @@ export type Snapshot = { company: Company; collectedAt: string; categories: Cate
 export type Progress = { current: number; total: number; label: string };
 export type AppPreferences = { autoConnect: boolean; syncIntervalMinutes: number; selectedCompanyGuid?: string | null; mobileNumber?: string | null };
 export type AuthStep = 'idle' | 'verify';
-export type MongoMigrationResponse = { snapshot: Snapshot; summary: { lastUpdatedAt: string } };

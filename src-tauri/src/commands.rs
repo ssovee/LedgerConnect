@@ -1,9 +1,10 @@
 use std::{fs, path::PathBuf, time::Instant};
 
 use anyhow::{anyhow, Result};
+use keyring::Entry;
 use tauri::{AppHandle, Emitter, Manager};
 
-use crate::{models::{AppPreferences, ConnectionResult, ConnectionSettings, DataCategory, MongoConnectionResult, MongoMigrationResponse, TallySnapshot}, tally::{element_for_category, parse_companies, TallyClient}, xml::collection_records};
+use crate::{models::{AppPreferences, ConnectionResult, ConnectionSettings, DataCategory, TallySnapshot}, tally::{element_for_category, parse_companies, TallyClient}, xml::collection_records};
 
 const DATA_SECTIONS: &[(&str, &str)] = &[
     ("groups", "Groups"), ("ledgers", "Ledgers"), ("stock_groups", "Stock groups"),
@@ -21,6 +22,40 @@ fn client(settings: &ConnectionSettings) -> Result<TallyClient> {
 
 fn preferences_path(app: &AppHandle) -> Result<PathBuf> {
     Ok(app.path().app_config_dir()?.join("preferences.json"))
+}
+
+fn business_token_entry() -> Result<Entry, String> {
+    Entry::new("com.livekeeping.liveledgerconnector", "business-auth-token")
+        .map_err(|error| format!("Could not access secure session storage: {error}"))
+}
+
+#[tauri::command]
+pub fn load_business_token() -> Result<Option<String>, String> {
+    let entry = business_token_entry()?;
+    match entry.get_password() {
+        Ok(token) if !token.is_empty() => Ok(Some(token)),
+        Ok(_) => Err("The saved login session is empty. Please sign in again.".into()),
+        Err(keyring::Error::NoEntry) => Ok(None),
+        Err(error) => Err(format!("Could not read the saved login session: {error}")),
+    }
+}
+
+#[tauri::command]
+pub fn save_business_token(token: String) -> Result<(), String> {
+    if token.trim().is_empty() {
+        return Err("Cannot save an empty login session.".into());
+    }
+    business_token_entry()?
+        .set_password(&token)
+        .map_err(|error| format!("Could not save the login session securely: {error}"))
+}
+
+#[tauri::command]
+pub fn clear_business_token() -> Result<(), String> {
+    match business_token_entry()?.delete_credential() {
+        Ok(()) | Err(keyring::Error::NoEntry) => Ok(()),
+        Err(error) => Err(format!("Could not clear the saved login session: {error}")),
+    }
 }
 
 #[tauri::command]
@@ -104,40 +139,4 @@ async fn collect_tally_data(settings: &ConnectionSettings, selected_company_guid
 #[tauri::command]
 pub async fn show_tally_data(settings: ConnectionSettings, selected_company_guid: String, app: AppHandle) -> Result<TallySnapshot, String> {
     collect_tally_data(&settings, &selected_company_guid, &app).await.map_err(|error| error.to_string())
-}
-
-#[tauri::command]
-pub fn has_mongodb_connection() -> Result<bool, String> {
-    crate::mongo_credentials::load_uri().map(|uri| uri.is_some())
-}
-
-#[tauri::command]
-pub async fn test_mongodb_connection(database_name: String) -> Result<MongoConnectionResult, String> {
-    let uri = crate::mongo_credentials::load_uri()?.ok_or_else(|| "MongoDB URL is missing. Add MONGODB_URI to the local .env file.".to_string())?;
-    crate::mongo::test_connection(&uri, &database_name).await.map_err(|error| error.to_string())
-}
-
-#[tauri::command]
-pub async fn get_mongodb_last_updated_at(database_name: String, company_guid: String) -> Result<Option<String>, String> {
-    let uri = crate::mongo_credentials::load_uri()?.ok_or_else(|| "MongoDB URL is missing. Add MONGODB_URI to the local .env file.".to_string())?;
-    crate::mongo::get_last_updated_at(&uri, &database_name, &company_guid).await.map_err(|error| error.to_string())
-}
-
-#[tauri::command]
-pub async fn migrate_tally_data_to_mongodb(
-    settings: ConnectionSettings,
-    selected_company_guid: String,
-    database_name: String,
-    app: AppHandle,
-) -> Result<MongoMigrationResponse, String> {
-    let result = async {
-        let mongo_uri = crate::mongo_credentials::load_uri().map_err(|error| anyhow!(error))?
-            .ok_or_else(|| anyhow!("MongoDB URL is missing. Add MONGODB_URI to the local .env file."))?;
-        let snapshot = collect_tally_data(&settings, &selected_company_guid, &app).await?;
-        let _ = app.emit("tally-data-progress", serde_json::json!({"current": 12, "total": 12, "label": "Writing to MongoDB"}));
-        let summary = crate::mongo::migrate_snapshot(&mongo_uri, &database_name, &snapshot).await?;
-        let stored_snapshot = crate::mongo::load_snapshot(&mongo_uri, &database_name, &snapshot).await?;
-        Ok::<_, anyhow::Error>(MongoMigrationResponse { snapshot: stored_snapshot, summary })
-    }.await;
-    result.map_err(|error: anyhow::Error| error.to_string())
 }
