@@ -1,11 +1,11 @@
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { invoke, isTauri } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
 import AuthScreen from './AuthScreen';
 import ConnectedView from './ConnectedView';
 import { ApiError, onBusinessAuthExpired, setBusinessToken as setApiBusinessToken } from './api/client';
 import { setupAuthenticator, verifyAuthenticator as verifyBusinessAuthenticator } from './api/auth';
-import { syncTallySnapshot } from './api/sync';
+import { getBusinessSyncStatus, syncTallySnapshot, type BusinessSyncStatus } from './api/sync';
 import type { AuthenticatorSetup } from './api/types';
 import type { AppPreferences, AuthStep, Connection, Progress, Snapshot } from './types';
 
@@ -38,6 +38,10 @@ export default function App() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [progress, setProgress] = useState<Progress | null>(null);
+  const [syncStatus, setSyncStatus] = useState<BusinessSyncStatus | null>(null);
+  const [syncStatusLoading, setSyncStatusLoading] = useState(false);
+  const [syncStatusError, setSyncStatusError] = useState('');
+  const syncStatusRequestRef = useRef(0);
   const busyRef = useRef(false);
   const autoSyncRef = useRef(false);
   const authJustVerifiedRef = useRef(false);
@@ -45,10 +49,36 @@ export default function App() {
 
   const settings = { host: '127.0.0.1', port: 9000, timeoutSeconds: 20 };
 
+  const refreshSyncStatus = useCallback(async () => {
+    const requestId = ++syncStatusRequestRef.current;
+    setSyncStatusLoading(true);
+    setSyncStatusError('');
+    try {
+      const status = await getBusinessSyncStatus();
+      if (requestId === syncStatusRequestRef.current) setSyncStatus(status);
+    } catch (reason) {
+      if (requestId === syncStatusRequestRef.current) {
+        setSyncStatusError(reason instanceof Error ? reason.message : String(reason));
+      }
+    } finally {
+      if (requestId === syncStatusRequestRef.current) setSyncStatusLoading(false);
+    }
+  }, []);
+
+  const syncAndRefreshStatus = useCallback(async (snapshot: Snapshot) => {
+    try {
+      await syncTallySnapshot(snapshot);
+    } finally {
+      await refreshSyncStatus();
+    }
+  }, [refreshSyncStatus]);
+
   useEffect(() => onBusinessAuthExpired(() => {
     setBusinessToken('');
     setConnection(null);
     setSelected('');
+    setSyncStatus(null);
+    setSyncStatusError('');
     setBusy(false);
     setProgress(null);
     setAuthStep('idle');
@@ -66,6 +96,17 @@ export default function App() {
       });
     }
   }), [desktopApp]);
+
+  useEffect(() => {
+    if (!businessToken || !connection?.connected) {
+      syncStatusRequestRef.current += 1;
+      setSyncStatusLoading(false);
+      setSyncStatus(null);
+      setSyncStatusError('');
+      return;
+    }
+    void refreshSyncStatus();
+  }, [businessToken, connection?.connected, refreshSyncStatus]);
 
   useEffect(() => {
     if (!desktopApp) { setPreferencesLoaded(true); return; }
@@ -127,7 +168,7 @@ export default function App() {
           setProgress({ current: 0, total: 12, label: 'Syncing company data' });
           const snapshot = await invoke<Snapshot>('show_tally_data', { settings, selectedCompanyGuid: company.sourceGuid });
           if (!active) return;
-          await syncTallySnapshot(snapshot);
+          await syncAndRefreshStatus(snapshot);
         }
       } catch (reason) {
         if (active) setError(`Automatic Tally connection failed: ${String(reason)}`);
@@ -138,7 +179,7 @@ export default function App() {
     };
     void reconnect();
     return () => { active = false; };
-  }, [desktopApp, preferencesLoaded, businessToken]);
+  }, [desktopApp, preferencesLoaded, businessToken, syncAndRefreshStatus]);
 
   useEffect(() => {
     if (!desktopApp || !preferencesLoaded || !connection?.connected || !selected) return;
@@ -152,7 +193,7 @@ export default function App() {
       try {
         const snapshot = await invoke<Snapshot>('show_tally_data', { settings, selectedCompanyGuid: selected });
         if (!active) return;
-        await syncTallySnapshot(snapshot);
+        await syncAndRefreshStatus(snapshot);
         setError('');
       } catch (reason) {
         if (active) {
@@ -166,7 +207,7 @@ export default function App() {
     };
     const timer = window.setInterval(() => { void sync(); }, preferences.syncIntervalMinutes * 60_000);
     return () => { active = false; window.clearInterval(timer); };
-  }, [desktopApp, preferencesLoaded, connection?.connected, selected, preferences.syncIntervalMinutes]);
+  }, [desktopApp, preferencesLoaded, connection?.connected, selected, preferences.syncIntervalMinutes, syncAndRefreshStatus]);
 
   async function savePreferences(next: AppPreferences) {
     setPreferences(next);
@@ -183,6 +224,8 @@ export default function App() {
     }
     setConnection(null);
     setSelected('');
+    setSyncStatus(null);
+    setSyncStatusError('');
     setProgress(null);
     setError('');
     setBusinessToken('');
@@ -254,7 +297,7 @@ export default function App() {
       if (company) {
         setProgress({ current: 0, total: 12, label: 'Syncing company data' });
         const snapshot = await invoke<Snapshot>('show_tally_data', { settings, selectedCompanyGuid: company.sourceGuid });
-        await syncTallySnapshot(snapshot);
+        await syncAndRefreshStatus(snapshot);
       }
     } catch (reason) { setError(`Could not connect or sync Tally data: ${String(reason)}`); }
     finally { busyRef.current = false; setBusy(false); setProgress(null); }
@@ -267,7 +310,7 @@ export default function App() {
     setBusy(true); setError(''); setProgress({ current: 0, total: 12, label: 'Syncing company data' });
     try {
       const snapshot = await invoke<Snapshot>('show_tally_data', { settings, selectedCompanyGuid: companyGuid });
-      await syncTallySnapshot(snapshot);
+      await syncAndRefreshStatus(snapshot);
     } catch (reason) { setError(`Could not sync Tally data: ${String(reason)}`); }
     finally { busyRef.current = false; setBusy(false); setProgress(null); }
   }
@@ -284,6 +327,8 @@ export default function App() {
   return <ConnectedView
     connection={connection} preferences={preferences} preferencesLoaded={preferencesLoaded} selected={selected}
     busy={busy} error={error} progress={progress} onDisconnect={() => void disconnect()}
+    syncStatus={syncStatus} syncStatusLoading={syncStatusLoading} syncStatusError={syncStatusError}
+    onRefreshSyncStatus={() => void refreshSyncStatus()}
     onSavePreferences={(next) => { void savePreferences(next); }}
     onSelectCompany={(companyGuid) => { setSelected(companyGuid); void savePreferences({ ...preferences, selectedCompanyGuid: companyGuid || null }); if (companyGuid) void syncCompanyData(companyGuid); }}
     onSetError={setError}

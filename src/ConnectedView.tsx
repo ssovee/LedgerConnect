@@ -1,4 +1,5 @@
 import { Activity, Building2, ChevronDown, CircleAlert, RefreshCw, Server } from 'lucide-react';
+import type { BusinessSyncStatus } from './api/sync';
 import type { AppPreferences, Connection, Progress } from './types';
 
 type Props = {
@@ -9,7 +10,11 @@ type Props = {
   busy: boolean;
   error: string;
   progress: Progress | null;
+  syncStatus: BusinessSyncStatus | null;
+  syncStatusLoading: boolean;
+  syncStatusError: string;
   onDisconnect: () => void;
+  onRefreshSyncStatus: () => void;
   onSavePreferences: (preferences: AppPreferences) => void;
   onSelectCompany: (companyGuid: string) => void;
   onSetError: (message: string) => void;
@@ -25,7 +30,11 @@ export default function ConnectedView({
   busy,
   error,
   progress,
+  syncStatus,
+  syncStatusLoading,
+  syncStatusError,
   onDisconnect,
+  onRefreshSyncStatus,
   onSavePreferences,
   onSelectCompany,
   onSetError,
@@ -44,7 +53,13 @@ export default function ConnectedView({
   const progressPercent = progress
     ? Math.min(100, (progress.current / Math.max(progress.total, 1)) * 100)
     : 0;
-
+  const formatDateTime = (value: string | null) => {
+    if (!value) return 'Not available';
+    const date = new Date(value);
+    return Number.isNaN(date.getTime())
+      ? value
+      : new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'medium' }).format(date);
+  };
   return (
     <main className="min-h-screen bg-[radial-gradient(ellipse_at_72%_8%,rgba(223,235,215,0.55),transparent_32%),#f7f8f5] text-[#202b2a]">
       <div className="mx-auto flex min-h-screen w-full max-w-[1080px] flex-col px-6 py-6 max-[1020px]:px-[18px] max-[640px]:py-4">
@@ -183,6 +198,41 @@ export default function ConnectedView({
               </div>
             )}
           </section>
+
+          <section className="mt-4 rounded-2xl border border-[#e4e8e1] bg-white px-6 py-5 shadow-[0_14px_38px_rgba(37,52,44,0.055)] max-[640px]:px-4" aria-labelledby="sync-status-heading">
+            <div className="flex flex-wrap items-start justify-between gap-3">
+              <div>
+                <h2 id="sync-status-heading" className="m-0 font-sans text-base font-bold text-[#263a33]">Latest sync status</h2>
+                <p className="mt-1 text-xs text-[#929b93]">Business-wide sync status from LedgerConsole.</p>
+              </div>
+              <button
+                type="button"
+                className="flex h-[34px] items-center gap-2 rounded-md border border-[#e2e8de] bg-white px-3 font-sans text-[11px] font-semibold text-[#53604f] transition hover:bg-[#f7faf4] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#a9bd98] disabled:cursor-wait disabled:opacity-60"
+                onClick={onRefreshSyncStatus}
+                disabled={syncStatusLoading}
+              >
+                <RefreshCw size={13} className={syncStatusLoading ? 'animate-spin' : ''} />
+                Refresh
+              </button>
+            </div>
+
+            {syncStatusLoading && !syncStatus && (
+              <p className="mt-4 text-xs text-[#738078]" role="status">Loading sync status…</p>
+            )}
+            {syncStatusError && (
+              <div className="mt-4 flex items-start gap-2 rounded-lg border border-[#f2ddd7] bg-[#fff5f2] px-3 py-3 text-[11px] leading-relaxed text-[#994e3e]" role="alert">
+                <CircleAlert className="mt-px shrink-0" size={15} />
+                <span>Could not load sync status: {syncStatusError}</span>
+              </div>
+            )}
+            {syncStatus && (
+              <div className="mt-4 rounded-xl border border-[#e7ebe4] bg-[#fbfcfa] p-3.5">
+                <span className="block font-mono text-[9px] font-medium tracking-[1px] text-[#929b91]">LAST SUCCESSFUL SYNC</span>
+                <span className="mt-2 block text-[13px] font-semibold text-[#34483b]">{formatDateTime(syncStatus.last_successful_sync_at)}</span>
+              </div>
+            )}
+          </section>
+
         </div>
       </div>
     </main>

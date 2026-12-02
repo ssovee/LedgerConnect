@@ -17,6 +17,10 @@ type BusinessSyncResponse = {
   finished_at: string;
 };
 
+export type BusinessSyncStatus = {
+  last_successful_sync_at: string | null;
+};
+
 const DATA_TYPES: Record<string, string> = {
   company_info: 'companies',
   groups: 'groups',
@@ -142,4 +146,9 @@ export async function syncTallySnapshot(snapshot: Snapshot) {
       records: batch,
     });
   }
+}
+
+export async function getBusinessSyncStatus() {
+  const response = await apiClient.get<BusinessSyncStatus>('/business/sync/status');
+  return response.data;
 }
