@@ -9,6 +9,18 @@ import type { AuthenticatorSetup } from './api/types';
 import type { AppPreferences, AuthStep, Connection, MongoMigrationResponse, Progress, Snapshot } from './types';
 
 const DEFAULT_PREFERENCES: AppPreferences = { autoConnect: true, syncIntervalMinutes: 15, selectedCompanyGuid: null, mobileNumber: null };
+const INDIAN_MOBILE_PATTERN = /^[6-9]\d{9}$/;
+
+function toNationalMobileNumber(value: string | null | undefined) {
+  const digits = value?.replace(/\D/g, '') ?? '';
+  if (digits.length === 12 && digits.startsWith('91')) return digits.slice(2);
+  return digits.length === 10 ? digits : '';
+}
+
+function toIndianMobileNumber(value: string) {
+  const digits = value.replace(/\D/g, '');
+  return INDIAN_MOBILE_PATTERN.test(digits) ? `+91${digits}` : null;
+}
 
 export default function App() {
   const [mobile, setMobile] = useState('');
@@ -42,7 +54,7 @@ export default function App() {
     if (!desktopApp) { setPreferencesLoaded(true); return; }
     let active = true;
     invoke<AppPreferences>('load_app_preferences')
-      .then((saved) => { if (active) { setPreferences(saved); setMobile(saved.mobileNumber ?? ''); } })
+      .then((saved) => { if (active) { setPreferences(saved); setMobile(toNationalMobileNumber(saved.mobileNumber)); } })
       .catch((reason) => { if (active) setError(`Could not load app preferences: ${String(reason)}`); })
       .finally(() => { if (active) setPreferencesLoaded(true); });
     return () => { active = false; };
@@ -170,11 +182,12 @@ export default function App() {
   async function connect() {
     if (!desktopApp) { setError('This browser preview cannot connect to Tally. Run `npm run tauri:dev` from the LedgerConnect project folder to open the desktop app, then connect there.'); return; }
     if (authStep !== 'idle') return;
-    if (!/^\+[1-9]\d{6,14}$/.test(mobile.trim())) { setError('Enter your mobile number in international format, for example +14155552671.'); return; }
+    const mobileNumber = toIndianMobileNumber(mobile);
+    if (!mobileNumber) { setError('Enter a valid 10-digit Indian mobile number starting with 6 through 9.'); return; }
     busyRef.current = true;
     setBusy(true); setError(''); setAuthSetup(null); setAuthenticatorAlreadySet(false);
     try {
-      const result = await setupAuthenticator(mobile.trim());
+      const result = await setupAuthenticator(mobileNumber);
       setAuthSetup(result);
       setAuthCode('');
       setAuthCodeVisible(false);
@@ -193,10 +206,12 @@ export default function App() {
 
   async function verifyAuthenticator() {
     if (!/^\d{6}$/.test(authCode)) { setError('Enter the current six-digit code from your authenticator app.'); return; }
+    const mobileNumber = toIndianMobileNumber(mobile);
+    if (!mobileNumber) { setError('Enter a valid 10-digit Indian mobile number starting with 6 through 9.'); return; }
     busyRef.current = true;
     setBusy(true); setError('');
     try {
-      const result = await verifyBusinessAuthenticator(mobile.trim(), authCode);
+      const result = await verifyBusinessAuthenticator(mobileNumber, authCode);
       authJustVerifiedRef.current = true;
       setBusinessToken(result.token);
       setAuthStep('idle'); setAuthSetup(null); setAuthCode('');
@@ -213,7 +228,7 @@ export default function App() {
       const result = await invoke<Connection>('test_tally_connection', { settings });
       const company = result.companies.find((item) => item.sourceGuid === preferences.selectedCompanyGuid) ?? result.companies[0];
       setConnection(result); setSelected(company?.sourceGuid ?? '');
-      await savePreferences({ ...preferences, autoConnect: true, selectedCompanyGuid: company?.sourceGuid ?? null, mobileNumber: mobile.trim() });
+      await savePreferences({ ...preferences, autoConnect: true, selectedCompanyGuid: company?.sourceGuid ?? null, mobileNumber: toIndianMobileNumber(mobile) });
       if (mongoConfigured && company) {
         setProgress({ current: 0, total: 12, label: 'Syncing company data' });
         const synced = await invoke<MongoMigrationResponse>('migrate_tally_data_to_mongodb', { settings, selectedCompanyGuid: company.sourceGuid, databaseName: mongoDatabase.trim() });

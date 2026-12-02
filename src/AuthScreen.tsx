@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Check, CircleAlert, Copy, Link2, LoaderCircle, Server, ShieldCheck, Smartphone } from 'lucide-react';
+import { Check, CircleAlert, Copy, Link2, LoaderCircle, Server, ShieldCheck } from 'lucide-react';
 import { QRCodeSVG } from 'qrcode.react';
 import type { AuthenticatorSetup } from './api/types';
 import type { AuthStep, Progress } from './types';
@@ -63,20 +63,23 @@ export default function AuthScreen(props: Props) {
                 <label className="flex min-w-0 flex-col gap-2">
                   <span className="font-mono text-[10px] font-medium tracking-[1.1px] text-[#879188]">MOBILE NUMBER</span>
                   <div className="flex h-12 items-center rounded-[9px] border border-[#e0e6dd] bg-[#fbfcfa] transition focus-within:border-[#9eb78a] focus-within:ring-[3px] focus-within:ring-[#eff4e9]">
-                    <Smartphone className="ml-3 shrink-0 text-[#81947b]" size={15} />
+                    <span className="ml-3 shrink-0 border-r border-[#e0e6dd] pr-3 font-mono text-[13px] text-[#647d5b]">+91</span>
                     <input
                       aria-label="Mobile number"
                       className="h-full min-w-0 flex-1 bg-transparent px-3 text-[13px] text-[#263830] outline-none placeholder:text-[#a0aaa0] disabled:cursor-not-allowed disabled:opacity-60"
                       type="tel"
-                      autoComplete="tel"
-                      maxLength={20}
+                      inputMode="numeric"
+                      autoComplete="tel-national"
+                      pattern="[6-9][0-9]{9}"
+                      maxLength={10}
                       value={props.mobile}
-                      onChange={(event) => props.setMobile(event.target.value)}
+                      onChange={(event) => props.setMobile(event.target.value.replace(/\D/g, '').slice(0, 10))}
                       onKeyDown={(event) => event.key === 'Enter' && props.onConnect()}
-                      placeholder="+91 98765 43210"
+                      placeholder="98765 43210"
                       disabled={props.busy || !props.preferencesLoaded}
                     />
                   </div>
+                  <span className="text-[10px] text-[#929b93]">Enter 10 digits, starting with 6 through 9.</span>
                 </label>
                 <button
                   className="flex h-12 items-center justify-center gap-2 rounded-[9px] bg-[#293f37] px-4 text-xs font-semibold text-white shadow-[0_5px_12px_rgba(41,63,55,0.16)] transition hover:-translate-y-px hover:bg-[#385649] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#a9c28f] disabled:cursor-not-allowed disabled:opacity-50"
